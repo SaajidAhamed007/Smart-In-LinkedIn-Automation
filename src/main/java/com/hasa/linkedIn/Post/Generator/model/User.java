@@ -1,7 +1,7 @@
 package com.hasa.linkedIn.Post.Generator.model;
 
-import com.fasterxml.jackson.annotation.JsonIgnore; // FIX 4: prevent infinite recursion
-import com.fasterxml.jackson.annotation.JsonProperty; // FIX 3: hide password in responses
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 
 import java.time.LocalDateTime;
@@ -21,25 +21,19 @@ public class User {
     @Column(nullable = false, unique = true)
     private String email;
 
-    // FIX 3: password will not be returned in API responses
     @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(nullable = false)
     private String password;
 
-    // FIX 2: default role assigned automatically
     @Column(nullable = false)
     private String role = "USER";
 
     private LocalDateTime createdAt;
 
-    // FIX 4 + FIX 5:
-    // prevents infinite JSON recursion
-    // explicitly sets lazy loading
     @JsonIgnore
     @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     private List<Post> posts;
 
-    // LinkedIn OAuth Fields
     @Column(length = 500)
     private String linkedinAccessToken;
 
@@ -56,18 +50,11 @@ public class User {
 
     private Boolean linkedinConnected = false;
 
-    // Default constructor
     public User() {
     }
 
-    // Parameterized constructor
-    public User(Long id,
-            String name,
-            String email,
-            String password,
-            LocalDateTime createdAt,
-            List<Post> posts) {
-
+    public User(Long id, String name, String email, String password,
+                LocalDateTime createdAt, List<Post> posts) {
         this.id = id;
         this.name = name;
         this.email = email;
@@ -76,15 +63,10 @@ public class User {
         this.posts = posts;
     }
 
-    // FIX 1: automatically sets createdAt during insert
     @PrePersist
     public void prePersist() {
         this.createdAt = LocalDateTime.now();
     }
-
-    // ======================
-    // GETTERS AND SETTERS
-    // ======================
 
     public Long getId() {
         return id;

@@ -12,7 +12,6 @@ public class GeneratePostRequest {
     @Size(max = 5000, message = "Existing content must be less than 5000 characters")
     private String existingContent;
 
-    // Constructors
     public GeneratePostRequest() {
     }
 
@@ -25,7 +24,6 @@ public class GeneratePostRequest {
         this.existingContent = existingContent;
     }
 
-    // Getters and Setters
     public String getPrompt() {
         return prompt;
     }

@@ -16,16 +16,9 @@ public class KafkaPostConsumer {
 
     private final PostService postService;
 
-    @KafkaListener(
-            topics = "linkedin-post-topic",
-            groupId = "linkedin-group"
-    )
-    public void consume(
-            PostPublishEvent event
-    ) {
-
-        postService.processPostPublishing(
-                event.postId()
-        );
+    @KafkaListener(topics = "linkedin-post-topic", groupId = "linkedin-group")
+    public void consume(PostPublishEvent event) {
+        log.info("Consuming Kafka event for postId={}", event.postId());
+        postService.processPostPublishing(event.postId());
     }
 }

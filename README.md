@@ -1,190 +1,211 @@
-# SmartIn – AI-Powered LinkedIn Content Platform
+# SmartIn — AI LinkedIn Post Generator (Backend)
 
-A production-ready AI-powered LinkedIn content management platform built with Spring Boot, React, MySQL, and OpenAI. SmartIn enables professionals to generate, manage, and publish high-quality LinkedIn content directly from a centralized platform using secure LinkedIn OAuth integration.
+Spring Boot backend that helps users **generate LinkedIn posts with AI**, manage drafts, and **publish to LinkedIn asynchronously** via Kafka.
 
-This project demonstrates modern SaaS architecture patterns including OAuth authentication, JWT-based security, AI integration, RESTful API design, and third-party API communication.
-
----
-
-# Problem Statement
-
-Creating consistent LinkedIn content is time-consuming for students, developers, and professionals.
-
-Common challenges include:
-
-* Writer's block when creating posts
-* Maintaining a consistent professional presence
-* Managing multiple post drafts
-* Publishing content manually
-* Converting technical achievements into engaging content
-
-SmartIn solves these challenges by leveraging AI to generate professional LinkedIn posts and enabling direct publishing through LinkedIn APIs.
+This repository is the API layer. A separate frontend (React/Vite) consumes these endpoints.
 
 ---
 
-# System Architecture
+## What this project does
+
+1. Authenticate users with **LinkedIn OAuth 2.0**
+2. Issue a **JWT** for subsequent API calls
+3. Generate or refine post copy with **Google Gemini**
+4. Save drafts in **MySQL**
+5. Queue publish jobs on **Kafka**
+6. Publish to LinkedIn through the **UGC Posts API**
+
+---
+
+## Architecture overview
 
 ```text
-            ┌─────────────┐
-            │    Client   │
-            └──────┬──────┘
-                   │
-                   ▼
-          ┌─────────────────┐
-          │ React Frontend  │
-          └──────┬──────────┘
-                 │ REST API
-                 ▼
-        ┌─────────────────────┐
-        │ Spring Boot Backend │
-        └──────┬───────┬──────┘
-               │       │
-               ▼       ▼
-         ┌────────┐ ┌────────────┐
-         │ MySQL  │ │ OpenAI API │
-         └────────┘ └────────────┘
-                           │
-                           ▼
-                  ┌────────────────┐
-                  │ LinkedIn APIs  │
-                  └────────────────┘
+Frontend (React)
+      │  REST + JWT
+      ▼
+┌──────────────────────────────────────────┐
+│              Spring Boot API             │
+│  controller → service → repository       │
+│         │              │                 │
+│         ▼              ▼                 │
+│   GeminiClient      MySQL (JPA)          │
+│         │                                │
+│         ▼                                │
+│  Kafka producer ──► Kafka topic          │
+│         │                                │
+│         ▼                                │
+│  Kafka consumer → LinkedInShareService   │
+└──────────────────────────────────────────┘
+                     │
+                     ▼
+              LinkedIn UGC API
+```
+
+### Publish flow (async)
+
+1. `POST /api/posts/publish-now` saves the post as `QUEUED`
+2. `KafkaPostProducer` emits a `PostPublishEvent`
+3. `KafkaPostConsumer` picks it up
+4. `PostService.processPostPublishing()` calls LinkedIn
+5. Status becomes `PUBLISHED` or `FAILED`
+
+This keeps the HTTP request fast and isolates LinkedIn latency/failures from the API response path.
+
+---
+
+## Package modularization (how to explain each layer)
+
+Base package: `com.hasa.linkedIn.Post.Generator`
+
+| Package | Responsibility | Interview talking point |
+|---|---|---|
+| `controller` | HTTP entry points, request validation, auth context | Thin layer — no business logic |
+| `service` | Business rules: drafts, ownership checks, publish orchestration | Domain logic lives here |
+| `repository` | Spring Data JPA data access | Persistence abstraction over MySQL |
+| `model` | JPA entities + enums (`User`, `Post`, `PostStatus`) | Database schema mapped to objects |
+| `dto` | Request/response contracts for the API | Keeps entities internal; validates input |
+| `config` | Security, JWT filter, CORS, shared beans | Cross-cutting infrastructure |
+| `integration` | External AI client (`GeminiClient`) | Third-party API isolation |
+| `kafka` | Producer + consumer for publish events | Async decoupling |
+| `event` | Kafka payload records (`PostPublishEvent`) | Clear event contract |
+
+### Key classes
+
+- **`AuthController`** — LinkedIn OAuth login/callback + current user (`/auth/me`)
+- **`PostController`** — CRUD, AI generate, publish-now endpoints
+- **`PostService`** — draft/publish lifecycle and ownership enforcement
+- **`LinkedInShareService`** — LinkedIn UGC publish call
+- **`GeminiClient`** — prompt → structured title/content/hashtags
+- **`JwtAuthenticationFilter` / `JwtUtil`** — Bearer JWT validation and issuance
+- **`SecurityConfig`** — public vs authenticated routes
+
+---
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Runtime | Java 21, Spring Boot 3.3 |
+| Security | Spring Security, JWT (jjwt), LinkedIn OAuth 2.0 |
+| Persistence | Spring Data JPA, MySQL |
+| Messaging | Apache Kafka in KRaft mode (Docker Compose, no ZooKeeper) |
+| AI | Google Gemini API |
+| Build | Maven (+ Maven Wrapper) |
+
+---
+
+## Project structure
+
+```text
+src/main/java/com/hasa/linkedIn/Post/Generator/
+├── LinkedInPostGeneratorApplication.java
+├── config/          # Security, JWT, CORS, AppConfig
+├── controller/      # AuthController, PostController
+├── dto/             # PostRequest, PostResponse, GeneratePostRequest
+├── event/           # PostPublishEvent
+├── integration/     # GeminiClient
+├── kafka/           # KafkaPostProducer, KafkaPostConsumer
+├── model/           # User, Post, PostStatus
+├── repository/      # UserRepository, PostRepository
+└── service/         # PostService, LinkedInShareService
+```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for a deeper walkthrough of request paths and post statuses.
+
+---
+
+## API summary
+
+### Auth
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `GET` | `/auth/linkedin/login` | Public | Redirect to LinkedIn consent |
+| `POST` | `/auth/linkedin` | Public | Exchange OAuth `code` → JWT |
+| `GET` | `/login/oauth2/code/linkedin` | Public | Browser redirect callback → frontend |
+| `GET` | `/auth/me` | Bearer JWT | Current user profile |
+
+### Posts
+
+| Method | Path | Auth | Purpose |
+|---|---|---|---|
+| `POST` | `/api/posts` | JWT | Create draft |
+| `POST` | `/api/posts/generate` | JWT | AI generate / refine |
+| `POST` | `/api/posts/publish-now` | JWT | Queue LinkedIn publish |
+| `GET` | `/api/posts` | JWT | List my posts |
+| `GET` | `/api/posts/{id}` | JWT | Get one post (owner only) |
+| `PUT` | `/api/posts/{id}` | JWT | Update draft |
+| `DELETE` | `/api/posts/{id}` | JWT | Delete non-published post |
+
+---
+
+## Post status lifecycle
+
+```text
+DRAFT → QUEUED → PUBLISHING → PUBLISHED
+                     ↘ FAILED
+DRAFT → SCHEDULED   (prepared for future scheduler support)
 ```
 
 ---
-
-# Core Features
-
-## AI-Powered Content Generation
-
-Generate professional LinkedIn posts using OpenAI based on user prompts, achievements, projects, certifications, and technical experiences.
-
-## LinkedIn OAuth Authentication
-
-Secure account linking using LinkedIn OAuth 2.0.
-
-Features:
-
-* OAuth login flow
-* Access token management
-* Secure authorization
-
-## Direct LinkedIn Publishing
-
-Publish generated content directly to LinkedIn without leaving the platform.
-
-## Draft Management
-
-Manage content efficiently through:
-
-* Create drafts
-* Update drafts
-* Delete drafts
-* Save for future publishing
-
-## JWT-Based Security
-
-Secure authentication using:
-
-* JWT Access Tokens
-* Stateless session management
-* Protected API endpoints
-
-## RESTful API Architecture
-
-Well-structured APIs supporting:
-
-* Authentication
-* Content generation
-* Draft management
-* Publishing workflows
-
----
-
-# Tech Stack
-
-## Frontend
-
-* React
-* Tailwind CSS
-* Axios
-
-## Backend
-
-* Java 25
-* Spring Boot 3
-* Spring Security
-* Spring Data JPA
-
-## Database
-
-* MySQL
-
-## AI Integration
-
-* OpenAI API
-
-## External Services
-
-* LinkedIn OAuth 2.0
-* LinkedIn Publishing API
-
-## Infrastructure
-
-* Docker
-* Docker Compose
-
----
-
-# Running the Project
 
 ## Prerequisites
 
-* Java 25
-* Maven
-* MySQL
-* Node.js
-* Docker (Optional)
+- Java 21+
+- Maven 3.9+ (or use `./mvnw`)
+- MySQL running locally
+- Docker (for Kafka via Compose)
+- LinkedIn Developer App credentials
+- Gemini API key
 
-## Backend
+---
+
+## Setup
+
+### 1. Start Kafka
 
 ```bash
-mvn clean install
-mvn spring-boot:run
+docker compose up -d
 ```
 
-## Frontend
+### 2. Configure the app
+
+Copy the example env file and fill in real values:
 
 ```bash
-npm install
-npm run dev
+cp .env.example .env
 ```
 
+Also create `src/main/resources/application.properties` (gitignored) using:
+
+```bash
+cp src/main/resources/application.properties.example \
+   src/main/resources/application.properties
+```
+
+### 3. Run the backend
+
+```bash
+./mvnw spring-boot:run
+```
+
+API base: `http://localhost:8080`
+
 ---
 
-# Engineering Concepts Demonstrated
+## Engineering concepts demonstrated
 
-* OAuth 2.0 Authentication
-* JWT Authorization
-* REST API Design
-* Third-Party API Integration
-* AI-Powered Content Generation
-* Stateless Authentication
-* Layered Architecture
-* Docker Containerization
-* Secure Credential Management
+- Layered (controller / service / repository) architecture
+- OAuth 2.0 + JWT dual-token pattern (LinkedIn token stored for publish; JWT used by API)
+- Async processing with Kafka
+- External API integration (Gemini + LinkedIn)
+- Input validation with Bean Validation
+- Ownership checks before update/delete
+- Dockerized local infrastructure
 
 ---
 
-# Future Improvements
+## Author
 
-* Scheduled Post Publishing
-* Post Analytics Dashboard
-* AI Content Optimization
-* Content Templates Library
----
-
-# Author
-
-**Saajid Ahamed**
-
+**Saajid Ahamed**  
 GitHub: https://github.com/SaajidAhamed007

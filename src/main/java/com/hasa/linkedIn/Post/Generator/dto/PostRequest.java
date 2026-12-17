@@ -2,6 +2,7 @@ package com.hasa.linkedIn.Post.Generator.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
+
 import java.time.LocalDateTime;
 
 public class PostRequest {
@@ -18,17 +19,19 @@ public class PostRequest {
     private String hashtags;
 
     private String imageUrl;
-
     private LocalDateTime scheduledTime;
-
     private String status;
 
-    // Constructors
     public PostRequest() {
     }
 
-    public PostRequest(String title, String content, String hashtags, String imageUrl,
-            LocalDateTime scheduledTime, String status) {
+    public PostRequest(
+            String title,
+            String content,
+            String hashtags,
+            String imageUrl,
+            LocalDateTime scheduledTime,
+            String status) {
         this.title = title;
         this.content = content;
         this.hashtags = hashtags;
@@ -37,7 +40,6 @@ public class PostRequest {
         this.status = status;
     }
 
-    // Getters and Setters
     public String getTitle() {
         return title;
     }

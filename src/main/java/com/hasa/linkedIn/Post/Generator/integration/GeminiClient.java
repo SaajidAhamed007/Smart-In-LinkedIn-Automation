@@ -24,7 +24,6 @@ public class GeminiClient {
     }
 
     public String generatePost(String prompt, String existingContent) {
-        // BUG FIX 1: Correct Gemini API endpoint with proper URL structure
         String url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key="
                 + apiKey;
 
@@ -33,7 +32,6 @@ public class GeminiClient {
 
         String systemPrompt;
         if (existingContent != null && !existingContent.isEmpty()) {
-            // Iterative refinement mode - refine existing content
             systemPrompt = "You are a LinkedIn post expert. Refine and improve the following LinkedIn post based on the user's feedback:\n\n"
                     + "EXISTING POST:\n"
                     + existingContent
@@ -44,7 +42,6 @@ public class GeminiClient {
                     + "Content:\n"
                     + "Hashtags:";
         } else {
-            // Initial generation mode - create new content
             systemPrompt = "Generate a professional LinkedIn post based on this prompt:\n"
                     + prompt
                     + "\n\nReturn strictly in this format:\n"
@@ -64,7 +61,6 @@ public class GeminiClient {
 
         HttpEntity<Map<String, Object>> request = new HttpEntity<>(requestBody, headers);
 
-        // BUG FIX 2: Use parameterized Map type to avoid raw type warnings
         @SuppressWarnings("unchecked")
         Map<String, Object> response = restTemplate.postForObject(url, request, Map.class);
 
@@ -72,7 +68,6 @@ public class GeminiClient {
             throw new RuntimeException("Invalid response from Gemini API");
         }
 
-        // BUG FIX 3: Added proper unchecked cast suppression + parameterized types
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> candidates = (List<Map<String, Object>>) response.get("candidates");
 

@@ -24,308 +24,131 @@ public class PostService {
             PostRepository postRepository,
             GeminiClient geminiClient,
             KafkaPostProducer kafkaPostProducer,
-            LinkedInShareService linkedInShareService
-    ) {
-
+            LinkedInShareService linkedInShareService) {
         this.postRepository = postRepository;
         this.geminiClient = geminiClient;
         this.kafkaPostProducer = kafkaPostProducer;
         this.linkedInShareService = linkedInShareService;
     }
 
-    // =========================
-    // CREATE DRAFT
-    // =========================
-
-    public Post createDraftForUser(
-            Post post,
-            User user
-    ) {
-
+    public Post createDraftForUser(Post post, User user) {
         post.setStatus(PostStatus.DRAFT);
-
         post.setCreatedAt(LocalDateTime.now());
-
         post.setUser(user);
-
         return postRepository.save(post);
     }
 
-    // =========================
-    // PUBLISH NOW
-    // =========================
-
-    public Post publishNow(
-            Post post,
-            User user
-    ) {
-
+    public Post publishNow(Post post, User user) {
         post.setStatus(PostStatus.QUEUED);
-
         post.setCreatedAt(LocalDateTime.now());
-
         post.setUser(user);
 
-        Post savedPost =
-                postRepository.save(post);
-
-        kafkaPostProducer.publish(
-                savedPost.getId()
-        );
-
+        Post savedPost = postRepository.save(post);
+        kafkaPostProducer.publish(savedPost.getId());
         return savedPost;
     }
 
-public void processPostPublishing(
-        Long postId
-) {
+    public void processPostPublishing(Long postId) {
+        Post post = postRepository.findById(postId)
+                .orElseThrow(() -> new RuntimeException("Post not found"));
 
-    Post post =
-            postRepository.findById(postId)
-                    .orElseThrow(() ->
-                            new RuntimeException(
-                                    "Post not found"
-                            ));
+        post.setStatus(PostStatus.PUBLISHING);
+        postRepository.save(post);
 
-    post.setStatus(
-            PostStatus.PUBLISHING
-    );
+        String fullContent = post.getContent();
+        if (post.getHashtags() != null && !post.getHashtags().isBlank()) {
+            fullContent += "\n\n" + post.getHashtags();
+        }
 
-    postRepository.save(post);
+        boolean success = linkedInShareService.publishToLinkedIn(post.getUser(), fullContent);
 
-    String fullContent =
-            post.getContent();
+        if (success) {
+            post.setStatus(PostStatus.PUBLISHED);
+            post.setPublishedAt(LocalDateTime.now());
+        } else {
+            post.setStatus(PostStatus.FAILED);
+        }
 
-    if (post.getHashtags() != null &&
-            !post.getHashtags().isBlank()) {
-
-        fullContent += "\n\n" +
-                post.getHashtags();
+        postRepository.save(post);
     }
 
-    boolean success =
-            linkedInShareService.publishToLinkedIn(
-                    post.getUser(),
-                    fullContent
-            );
-
-    if (success) {
-
-        post.setStatus(
-                PostStatus.PUBLISHED
-        );
-
-        post.setPublishedAt(
-                LocalDateTime.now()
-        );
-
-    } else {
-
-        post.setStatus(
-                PostStatus.FAILED
-        );
-    }
-
-    postRepository.save(post);
-}
-
-    // =========================
-    // AI GENERATE POST
-    // =========================
-
-    public Post generatePost(
-            String prompt,
-            String existingContent
-    ) {
-
-        String aiResponse =
-                geminiClient.generatePost(
-                        prompt,
-                        existingContent
-                );
+    public Post generatePost(String prompt, String existingContent) {
+        String aiResponse = geminiClient.generatePost(prompt, existingContent);
 
         String title = "";
-
         String content = "";
-
         String hashtags = "";
 
-        String[] parts =
-                aiResponse.split("Content:");
-
+        String[] parts = aiResponse.split("Content:");
         if (parts.length > 1) {
-
-            title = parts[0]
-                    .replace("Title:", "")
-                    .trim();
-
-            String[] contentParts =
-                    parts[1].split("Hashtags:");
-
-            content =
-                    contentParts[0].trim();
-
+            title = parts[0].replace("Title:", "").trim();
+            String[] contentParts = parts[1].split("Hashtags:");
+            content = contentParts[0].trim();
             if (contentParts.length > 1) {
-
-                hashtags =
-                        contentParts[1].trim();
+                hashtags = contentParts[1].trim();
             }
         }
 
         Post post = new Post();
-
         post.setTitle(title);
-
         post.setContent(content);
-
         post.setHashtags(hashtags);
-
         return post;
     }
 
-    // =========================
-    // GET ALL POSTS FOR USER
-    // =========================
-
-    public List<Post> getPostsForUser(
-            User user
-    ) {
-
+    public List<Post> getPostsForUser(User user) {
         return postRepository.findByUser(user);
     }
 
-    // =========================
-    // GET POST BY ID
-    // =========================
+    public Post getPostByIdForUser(Long id, User user) {
+        Post post = postRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Post not found"));
 
-    public Post getPostByIdForUser(
-            Long id,
-            User user
-    ) {
-
-        Post post =
-                postRepository.findById(id)
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Post not found"
-                                ));
-
-        if (post.getUser() == null ||
-                !post.getUser()
-                        .getId()
-                        .equals(user.getId())) {
-
-            throw new RuntimeException(
-                    "Unauthorized access"
-            );
+        if (post.getUser() == null || !post.getUser().getId().equals(user.getId())) {
+            throw new RuntimeException("Unauthorized access");
         }
 
         return post;
     }
 
-    // =========================
-    // UPDATE POST
-    // =========================
+    public Post updatePost(Long id, Post updatedPost, User user) {
+        Post existingPost = getPostByIdForUser(id, user);
 
-    public Post updatePost(
-            Long id,
-            Post updatedPost,
-            User user
-    ) {
-
-        Post existingPost =
-                getPostByIdForUser(id, user);
-
-        if (existingPost.getStatus() ==
-                PostStatus.PUBLISHED) {
-
-            throw new RuntimeException(
-                    "Published posts cannot be edited"
-            );
+        if (existingPost.getStatus() == PostStatus.PUBLISHED) {
+            throw new RuntimeException("Published posts cannot be edited");
         }
 
-        existingPost.setTitle(
-                updatedPost.getTitle()
-        );
-
-        existingPost.setContent(
-                updatedPost.getContent()
-        );
-
-        existingPost.setHashtags(
-                updatedPost.getHashtags()
-        );
-
-        existingPost.setImageUrl(
-                updatedPost.getImageUrl()
-        );
+        existingPost.setTitle(updatedPost.getTitle());
+        existingPost.setContent(updatedPost.getContent());
+        existingPost.setHashtags(updatedPost.getHashtags());
+        existingPost.setImageUrl(updatedPost.getImageUrl());
 
         return postRepository.save(existingPost);
     }
 
-    // =========================
-    // DELETE POST
-    // =========================
+    public void deletePost(Long id, User user) {
+        Post existingPost = getPostByIdForUser(id, user);
 
-    public void deletePost(
-            Long id,
-            User user
-    ) {
-
-        Post existingPost =
-                getPostByIdForUser(id, user);
-
-        if (existingPost.getStatus() ==
-                PostStatus.PUBLISHED) {
-
-            throw new RuntimeException(
-                    "Published posts cannot be deleted"
-            );
+        if (existingPost.getStatus() == PostStatus.PUBLISHED) {
+            throw new RuntimeException("Published posts cannot be deleted");
         }
 
         postRepository.delete(existingPost);
     }
 
-    // =========================
-    // SCHEDULE POST
-    // =========================
+    public Post schedulePost(Long id, LocalDateTime scheduledTime, User user) {
+        Post post = getPostByIdForUser(id, user);
 
-    public Post schedulePost(
-            Long id,
-            LocalDateTime scheduledTime,
-            User user
-    ) {
-
-        Post post =
-                getPostByIdForUser(id, user);
-
-        if (post.getStatus() ==
-                PostStatus.PUBLISHED) {
-
-            throw new RuntimeException(
-                    "Published posts cannot be scheduled"
-            );
+        if (post.getStatus() == PostStatus.PUBLISHED) {
+            throw new RuntimeException("Published posts cannot be scheduled");
         }
 
-        post.setScheduledTime(
-                scheduledTime
-        );
-
-        post.setStatus(
-                PostStatus.SCHEDULED
-        );
-
+        post.setScheduledTime(scheduledTime);
+        post.setStatus(PostStatus.SCHEDULED);
         return postRepository.save(post);
     }
 
-    // =========================
-    // GET SCHEDULED POSTS
-    // =========================
-
     public List<Post> getScheduledPosts() {
-
-        return postRepository.findByStatus(
-                PostStatus.SCHEDULED
-        );
+        return postRepository.findByStatus(PostStatus.SCHEDULED);
     }
 }

@@ -13,23 +13,12 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class KafkaPostProducer {
 
-    private final KafkaTemplate<String, Object>
-            kafkaTemplate;
+    private static final String TOPIC = "linkedin-post-topic";
 
-    private static final String TOPIC =
-            "linkedin-post-topic";
+    private final KafkaTemplate<String, Object> kafkaTemplate;
 
     public void publish(Long postId) {
-
-        log.info(
-                "Sending Kafka event for postId={}",
-                postId
-        );
-
-        kafkaTemplate.send(
-                TOPIC,
-                postId.toString(),
-                new PostPublishEvent(postId)
-        );
+        log.info("Publishing Kafka event for postId={}", postId);
+        kafkaTemplate.send(TOPIC, postId.toString(), new PostPublishEvent(postId));
     }
 }

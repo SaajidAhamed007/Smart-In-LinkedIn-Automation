@@ -1,6 +1,7 @@
 package com.hasa.linkedIn.Post.Generator.dto;
 
 import com.hasa.linkedIn.Post.Generator.model.Post;
+
 import java.time.LocalDateTime;
 
 public class PostResponse {
@@ -17,13 +18,21 @@ public class PostResponse {
     private Long userId;
     private String userName;
 
-    // Constructors
     public PostResponse() {
     }
 
-    public PostResponse(Long id, String title, String content, String hashtags, String imageUrl,
-            String status, LocalDateTime scheduledTime, LocalDateTime createdAt,
-            LocalDateTime publishedAt, Long userId, String userName) {
+    public PostResponse(
+            Long id,
+            String title,
+            String content,
+            String hashtags,
+            String imageUrl,
+            String status,
+            LocalDateTime scheduledTime,
+            LocalDateTime createdAt,
+            LocalDateTime publishedAt,
+            Long userId,
+            String userName) {
         this.id = id;
         this.title = title;
         this.content = content;
@@ -37,7 +46,6 @@ public class PostResponse {
         this.userName = userName;
     }
 
-    // Factory method to convert Post entity to PostResponse
     public static PostResponse fromPost(Post post) {
         return new PostResponse(
                 post.getId(),
@@ -53,7 +61,6 @@ public class PostResponse {
                 post.getUser() != null ? post.getUser().getName() : null);
     }
 
-    // Getters and Setters
     public Long getId() {
         return id;
     }

@@ -13,37 +13,21 @@ import java.util.Map;
 @Service
 public class LinkedInShareService {
 
-    private static final String LINKEDIN_POST_URL =
-            "https://api.linkedin.com/v2/ugcPosts";
+    private static final String LINKEDIN_POST_URL = "https://api.linkedin.com/v2/ugcPosts";
 
     private final RestTemplate restTemplate;
     private final ObjectMapper objectMapper;
 
-    public LinkedInShareService(
-            RestTemplate restTemplate,
-            ObjectMapper objectMapper) {
-
+    public LinkedInShareService(RestTemplate restTemplate, ObjectMapper objectMapper) {
         this.restTemplate = restTemplate;
         this.objectMapper = objectMapper;
     }
 
     public boolean publishToLinkedIn(User user, String content) {
-
         try {
-
-            if (user.getLinkedinAccessToken() == null ||
-                    user.getLinkedinAccessToken().isBlank()) {
-
+            if (user.getLinkedinAccessToken() == null || user.getLinkedinAccessToken().isBlank()) {
                 return false;
             }
-
-            Map<String, Object> payload = new HashMap<>();
-
-            payload.put(
-                    "author",
-                    "urn:li:person:" + user.getLinkedinUserId());
-
-            payload.put("lifecycleState", "PUBLISHED");
 
             Map<String, Object> commentary = new HashMap<>();
             commentary.put("text", content);
@@ -53,41 +37,33 @@ public class LinkedInShareService {
             shareContent.put("shareMediaCategory", "NONE");
 
             Map<String, Object> specificContent = new HashMap<>();
-            specificContent.put(
-                    "com.linkedin.ugc.ShareContent",
-                    shareContent);
-
-            payload.put("specificContent", specificContent);
+            specificContent.put("com.linkedin.ugc.ShareContent", shareContent);
 
             Map<String, Object> visibility = new HashMap<>();
-            visibility.put(
-                    "com.linkedin.ugc.MemberNetworkVisibility",
-                    "PUBLIC");
+            visibility.put("com.linkedin.ugc.MemberNetworkVisibility", "PUBLIC");
 
+            Map<String, Object> payload = new HashMap<>();
+            payload.put("author", "urn:li:person:" + user.getLinkedinUserId());
+            payload.put("lifecycleState", "PUBLISHED");
+            payload.put("specificContent", specificContent);
             payload.put("visibility", visibility);
 
             HttpHeaders headers = new HttpHeaders();
-
             headers.setContentType(MediaType.APPLICATION_JSON);
-
             headers.setBearerAuth(user.getLinkedinAccessToken());
 
-            HttpEntity<String> entity =
-                    new HttpEntity<>(
-                            objectMapper.writeValueAsString(payload),
-                            headers);
+            HttpEntity<String> entity = new HttpEntity<>(
+                    objectMapper.writeValueAsString(payload),
+                    headers);
 
-            ResponseEntity<String> response =
-                    restTemplate.exchange(
-                            LINKEDIN_POST_URL,
-                            HttpMethod.POST,
-                            entity,
-                            String.class);
+            ResponseEntity<String> response = restTemplate.exchange(
+                    LINKEDIN_POST_URL,
+                    HttpMethod.POST,
+                    entity,
+                    String.class);
 
             return response.getStatusCode().is2xxSuccessful();
-
         } catch (Exception e) {
-
             return false;
         }
     }

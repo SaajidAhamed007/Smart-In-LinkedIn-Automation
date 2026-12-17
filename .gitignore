@@ -21,6 +21,7 @@ target/
 
 # Application Secrets
 src/main/resources/application.properties
+.env
 
 ### NetBeans ###
 /nbproject/private/
@@ -34,3 +35,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### JVM crash / replay logs ###
+hs_err_pid*.log
+replay_pid*.log
+*.hprof

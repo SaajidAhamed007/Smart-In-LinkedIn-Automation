@@ -9,7 +9,6 @@ public class CorsConfig implements WebMvcConfigurer {
 
     @Override
     public void addCorsMappings(CorsRegistry registry) {
-        // Allow CORS for all endpoints from localhost:5173 and localhost:3000
         registry.addMapping("/**")
                 .allowedOrigins(
                         "http://localhost:5173",
